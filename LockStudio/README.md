@@ -15,3 +15,6 @@
 
 ## Сборка
 Открой папку LockStudio в Android Studio или используй GitHub Actions workflow `.github/workflows/lockstudio-android.yml`.
+
+
+Сборка запускается автоматически при изменениях в этой папке.
