@@ -20,8 +20,7 @@ class OrganizerAccessibilityService : AccessibilityService() {
         if (prefs.getString("action", "") != "organize") return
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg != "com.miui.home" && pkg != "com.mi.android.globallauncher") return
-        val raw = prefs.getString("pairs", "").orEmpty()
-        pairs = raw.lines().mapNotNull {
+        pairs = prefs.getString("pairs", "").orEmpty().lines().mapNotNull {
             val parts = it.split("\t")
             if (parts.size == 2) parts[0].trim() to parts[1].trim() else null
         }
@@ -31,7 +30,7 @@ class OrganizerAccessibilityService : AccessibilityService() {
         }
         running = true
         index = 0
-        handler.postDelayed({ performNext() }, 500)
+        handler.postDelayed({ performNext() }, 600)
     }
 
     private fun performNext() {
@@ -42,8 +41,7 @@ class OrganizerAccessibilityService : AccessibilityService() {
         }
         val root = rootInActiveWindow
         if (root == null) {
-            index++
-            handler.postDelayed({ performNext() }, 500)
+            skipPair(500)
             return
         }
         val (sourceLabel, targetLabel) = pairs[index]
@@ -51,64 +49,78 @@ class OrganizerAccessibilityService : AccessibilityService() {
         val target = findIconBounds(root, targetLabel)
         root.recycle()
         if (source == null || target == null || source == target) {
-            index++
-            handler.postDelayed({ performNext() }, 350)
+            skipPair(350)
             return
         }
-        val path = Path().apply {
-            moveTo(source.first, source.second)
-            lineTo(source.first, source.second)
-            lineTo(target.first, target.second)
-        }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 1050))
+
+        // Hold the source icon first so HyperOS enters drag mode, then drop it on the target.
+        val holdPath = Path().apply { moveTo(source.first, source.second) }
+        val hold = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(holdPath, 0, 650))
             .build()
-        dispatchGesture(gesture, object : GestureResultCallback() {
+        dispatchGesture(hold, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                index++
-                handler.postDelayed({ performNext() }, 1100)
+                val dragPath = Path().apply {
+                    moveTo(source.first, source.second)
+                    lineTo(target.first, target.second)
+                }
+                val drag = GestureDescription.Builder()
+                    .addStroke(GestureDescription.StrokeDescription(dragPath, 0, 700))
+                    .build()
+                dispatchGesture(drag, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        skipPair(1200)
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        skipPair(600)
+                    }
+                }, handler)
             }
+
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                index++
-                handler.postDelayed({ performNext() }, 500)
+                skipPair(600)
             }
         }, handler)
+    }
+
+    private fun skipPair(delay: Long) {
+        index++
+        handler.postDelayed({ performNext() }, delay)
     }
 
     private fun findIconBounds(root: AccessibilityNodeInfo, label: String): Pair<Float, Float>? {
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.add(root)
-        var best: Pair<Float, Float>? = null
+        var result: Pair<Float, Float>? = null
         while (stack.isNotEmpty()) {
             val node = stack.removeLast()
             val text = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty()
             if (text.equals(label, ignoreCase = true)) {
                 var candidate = node
                 var depth = 0
-                while (candidate.parent != null && depth < 4) {
-                    val parent = candidate.parent
-                    if (parent == null) break
-                    if (parent.isClickable) {
-                        candidate = parent
-                        break
-                    }
+                while (depth < 4) {
+                    val parent = candidate.parent ?: break
+                    if (candidate !== node) candidate.recycle()
                     candidate = parent
                     depth++
+                    if (candidate.isClickable) break
                 }
                 val rect = android.graphics.Rect()
                 candidate.getBoundsInScreen(rect)
                 if (rect.width() > 24 && rect.height() > 24) {
-                    best = (rect.centerX().toFloat() to rect.centerY().toFloat())
-                    if (candidate !== node) candidate.recycle()
+                    result = rect.centerX().toFloat() to rect.centerY().toFloat()
                 }
+                if (candidate !== node) candidate.recycle()
                 if (node !== root) node.recycle()
                 break
             }
-            for (i in 0 until node.childCount) node.getChild(i)?.let { stack.add(it) }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { stack.add(it) }
+            }
             if (node !== root) node.recycle()
         }
         stack.forEach { it.recycle() }
-        return best
+        return result
     }
 
     override fun onInterrupt() {
