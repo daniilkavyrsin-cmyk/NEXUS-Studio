@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Home Organizer</string>
+    <string name="accessibility_description">Сканирование значков рабочего стола и создание папок по вашему запросу.</string>
+</resources>
