@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
         else lightColorScheme()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IconMaxScreen(openDisplay: () -> Unit, openHome: () -> Unit, openThemes: () -> Unit) {
     var previewSize by remember { mutableFloatStateOf(1.45f) }
