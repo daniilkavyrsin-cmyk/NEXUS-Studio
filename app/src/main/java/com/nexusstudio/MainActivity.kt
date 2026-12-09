@@ -287,23 +287,54 @@ private fun Catalog(accent: Color, card: Color, ink: Color, muted: Color) {
 
 @Composable
 private fun SystemInfo(card: Color, ink: Color, muted: Color) {
+    val context = LocalContext.current
+    val model = android.os.Build.MODEL ?: "Не определено"
+    val manufacturer = android.os.Build.MANUFACTURER ?: "Не определён"
+    val androidVersion = android.os.Build.VERSION.RELEASE ?: "Не определена"
+    val build = android.os.Build.DISPLAY ?: "Не определена"
+    val shizukuInstalled = remember {
+        runCatching {
+            context.packageManager.getApplicationInfo("moe.shizuku.privileged.api", 0)
+            true
+        }.getOrDefault(false)
+    }
+    val rootIndicators = remember {
+        listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/data/adb/magisk").count {
+            java.io.File(it).exists()
+        } + if (android.os.Build.TAGS?.contains("test-keys") == true) 1 else 0
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-        Heading("Система и экспорт", ink)
+        Heading("Диагностика устройства", ink)
+        Text("Данные считываются с телефона, а не подставляются вручную.", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
         listOf(
-            "Устройство" to "Redmi Note 14S · HyperOS 3",
-            "Версия приложения" to "NEXUS Studio 0.6.0",
-            "Импорт своих иконок" to "Доступен для демонстрационного набора",
-            "Каталог приложений" to "Добавлено обнаружение приложений с ярлыком запуска",
-            "Экспорт набора иконок" to "ZIP с PNG 512×512 и manifest.json",
-            "Экспорт темы MTZ" to "Пока не реализован: требуется адаптация под формат тем MIUI/HyperOS",
-            "Панель управления" to "Нужен отдельный системный модуль"
+            "Производитель" to manufacturer,
+            "Модель" to model,
+            "Android" to androidVersion,
+            "Сборка прошивки" to build,
+            "Shizuku" to if (shizukuInstalled) "Приложение установлено; работа службы не проверена" else "Не обнаружено",
+            "Root" to if (rootIndicators > 0) "Обнаружены признаки root ($rootIndicators)" else "Явные признаки root не обнаружены"
         ).forEach { (title, detail) ->
             Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(18.dp)).background(card).padding(15.dp)) {
                 Text(title, color = ink, fontWeight = FontWeight.SemiBold)
                 Text(detail, color = muted, fontSize = 12.sp)
             }
         }
-        Text("Прямое применение защищённых системных компонентов HyperOS без root не гарантируется. Этот прототип пока редактирует и показывает параметры оформления внутри приложения.", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Heading("Что приложение может делать", ink)
+        listOf(
+            "Импорт изображений и создание собственного набора иконок" to "Доступно внутри NEXUS Studio.",
+            "Экспорт набора в ZIP" to "Файл можно перенести и использовать при подготовке темы или пакета иконок.",
+            "Применение иконок в системном лаунчере Xiaomi" to "Не предоставляется обычному стороннему приложению напрямую; зависит от поддержки формата тем или лаунчера.",
+            "Изменение системного Центра управления, статус-бара и AOD" to "Требует отдельного подтверждённого способа интеграции для конкретной прошивки; текущая версия этого не делает.",
+            "Экспорт полноценной темы MTZ" to "Пока не реализован."
+        ).forEach { (title, detail) ->
+            Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(18.dp)).background(card).padding(15.dp)) {
+                Text(title, color = ink, fontWeight = FontWeight.SemiBold)
+                Text(detail, color = muted, fontSize = 12.sp)
+            }
+        }
+        Text("Диагностика не выдаёт наличие Shizuku или признаки root за разрешение на изменение системных компонентов. Перед подключением системных функций нужно проверить доступные интерфейсы именно этой сборки HyperOS.", color = muted, fontSize = 12.sp)
     }
 }
 
