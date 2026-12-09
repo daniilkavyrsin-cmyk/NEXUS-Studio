@@ -110,7 +110,7 @@ fun NexusStudio() {
                     }
                 }
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Студия", "Каталог", "Приложения", "Система").forEachIndexed { i, label ->
+                    listOf("Студия", "Каталог", "Приложения", "Система", "Панель").forEachIndexed { i, label ->
                         FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(label) })
                     }
                 }
@@ -118,7 +118,8 @@ fun NexusStudio() {
                     0 -> StudioEditor(accent, { accent = it }, palettes, style, { style = it }, shape, { shape = it }, scale, { scale = it }, hex, { hex = it }, tileHex, { tileHex = it }, glassOpacity, { glassOpacity = it }, customIcons, { name -> iconTarget = name; imagePicker.launch(arrayOf("image/*")) }, bg, card, ink, muted, { persistSettings(); saved = true })
                     1 -> Catalog(accent, card, ink, muted)
                     2 -> InstalledApps(accent, card, ink, muted, customIcons, { name -> iconTarget = name; imagePicker.launch(arrayOf("image/*")) }, { persistSettings(); saved = true })
-                    else -> SystemInfo(card, ink, muted)
+                    3 -> SystemInfo(card, ink, muted)
+                    else -> ControlCenterDesigner()
                 }
             }
         }
