@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
+import rikka.shizuku.Shizuku
+import android.content.pm.PackageManager
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -288,6 +290,30 @@ private fun Catalog(accent: Color, card: Color, ink: Color, muted: Color) {
 @Composable
 private fun SystemInfo(card: Color, ink: Color, muted: Color) {
     val context = LocalContext.current
+    var shizukuConnected by remember { mutableStateOf(runCatching { Shizuku.pingBinder() }.getOrDefault(false)) }
+    var shizukuGranted by remember { mutableStateOf(false) }
+    var shizukuMessage by remember { mutableStateOf("Проверка подключения не выполнена") }
+    fun refreshShizuku() {
+        shizukuConnected = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        shizukuGranted = shizukuConnected && runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+        shizukuMessage = when {
+            !shizukuConnected -> "Служба Shizuku не запущена или не обнаружена"
+            shizukuGranted -> "Подключено · разрешение NEXUS выдано · UID ${runCatching { Shizuku.getUid() }.getOrDefault(-1)}"
+            else -> "Служба найдена, но разрешение NEXUS ещё не выдано"
+        }
+    }
+    DisposableEffect(Unit) {
+        val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == 4107) {
+                shizukuGranted = grantResult == PackageManager.PERMISSION_GRANTED
+                shizukuMessage = if (shizukuGranted) "Разрешение Shizuku выдано" else "Разрешение Shizuku не выдано"
+                refreshShizuku()
+            }
+        }
+        Shizuku.addRequestPermissionResultListener(permissionListener)
+        onDispose { Shizuku.removeRequestPermissionResultListener(permissionListener) }
+    }
+    LaunchedEffect(Unit) { refreshShizuku() }
     val model = android.os.Build.MODEL ?: "Не определено"
     val manufacturer = android.os.Build.MANUFACTURER ?: "Не определён"
     val androidVersion = android.os.Build.VERSION.RELEASE ?: "Не определена"
@@ -321,6 +347,28 @@ private fun SystemInfo(card: Color, ink: Color, muted: Color) {
             }
         }
         Spacer(Modifier.height(8.dp))
+        Heading("Подключение Shizuku", ink)
+        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(card).padding(15.dp)) {
+            Text(if (shizukuConnected) "Служба обнаружена" else "Нет подключения", color = if (shizukuConnected) Color(0xFF2E9B68) else ink, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(shizukuMessage, color = muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    refreshShizuku()
+                    if (shizukuConnected && !shizukuGranted) {
+                        runCatching { Shizuku.requestPermission(4107) }
+                            .onFailure { shizukuMessage = "Не удалось запросить разрешение: ${it.message}" }
+                    } else if (!shizukuConnected) {
+                        shizukuMessage = "Запусти Shizuku и повтори проверку"
+                    }
+                }, enabled = shizukuConnected.not() || !shizukuGranted) {
+                    Text(if (shizukuGranted) "Разрешение выдано" else "Подключить / запросить")
+                }
+                OutlinedButton(onClick = { refreshShizuku() }) { Text("Проверить") }
+            }
+            Text("ADB и root дают разные уровни доступа. NEXUS пока только подключается и запрашивает разрешение; системные изменения будут добавляться отдельно после проверки каждой операции.", color = muted, fontSize = 11.sp)
+        }
         Heading("Что приложение может делать", ink)
         listOf(
             "Импорт изображений и создание собственного набора иконок" to "Доступно внутри NEXUS Studio.",
